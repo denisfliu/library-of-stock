@@ -1,5 +1,9 @@
 # Online rooms — design notes (July 2026)
 
+**Current design (Dec 2026): server-authoritative, named rooms** — see the
+section at the end. The sections between describe the July design and the
+host-run v1 it replaced.
+
 Status: **promoted into qb-scorekeeper v1** (July 18, 2026 — see
 `docs/scorekeeper.md`, which supersedes this doc's framing but keeps its
 architecture verbatim: DO-per-room on the existing Worker, clock protocol,
@@ -18,7 +22,7 @@ plays: it holds a player socket and buzzes through the same arbitration.
 The one server change was additive — a buzz may carry the buzzer's
 reveal-unit position `u`, relayed on `buzz_pending`/`buzz` so a power is
 credited where the buzzer saw the text (the host clamps it to a window
-behind its own clock). Client: `lib/js/reader_room.js` + the "multiplayer
+behind its own clock), and the room pauses and resumes there. Client: `lib/js/reader_room.js` + the "multiplayer
 rooms" block of `lib/js/reader.js`; tests `tests/reader_rooms/`. Still
 open from this doc: server-authoritative grading / host migration (closing
 the host tab ends the room) and sentence-streamed text (anti-cheat).
@@ -125,3 +129,95 @@ the simulated-server harness (`tests/reader_rooms/`) pins each down.
   text; a flush just before the deadline), as qbreader does, not a blank.
 - **Skip** is disabled while someone is answering (button, guest
   request, and host-side guard).
+
+## Where a buzz stops the text (Dec 3, 2026)
+
+Players saw words appear after a buzz, two ways. The buzzer's screen
+stopped at the press, but the server's `buzz_pending` echo (one round
+trip later) recomputed the position from the clock and added the words
+read in between. And the host paused the room at its own clock position
+when the buzz reached it (`pausedAt = hu`), so the buzzed snapshot moved
+every screen, the buzzer's included, a word or two past the buzz, and a
+wrong answer resumed from there. Two browsers at 80 ms one-way: buzz at
+17 words, word 18 appears, resume starts at 19.
+
+Now the room pauses at the buzz point itself (`pausedAt = buzzU`, the
+buzzer's clamped claim; read-aloud resumes from the start of the word
+the buzz cut into). Every client stops on `buzz_pending` where its screen
+already is, holds that across unrelated snapshots (a settings change used
+to restart the reveal under an in-flight buzz) until the host's buzzed
+snapshot, and never takes back words it showed (`roomHold`/`roomReveal`):
+a player the buzz reached a moment late keeps the extra word, and the
+resumed reading catches up to them. That last gap (a buzz takes one-way
+latency to reach other players) is inherent to reading on every screen at
+once; qbreader has the same one. Clients reveal nothing until their clock
+has synced, so a late joiner with a skewed clock no longer flashes the whole
+question. `tests/reader_rooms/` pins the buzzer's screen, the pause and
+resume points, no-shrink, and the hold.
+
+## Server-authoritative rooms (Dec 3, 2026)
+
+The game moved off the host's tab onto its own Durable Object
+(`rooms/worker.mjs` + `rooms/game.mjs`, the `los-rooms` Worker), and rooms
+are named by URL (`reader.html?room=study-hall`; opening a name joins it,
+or starts it). Nobody hosts: players come and go and the room carries on.
+The layout follows qbreader's: one feed under the question, newest on top
+(chat, joins, "X buzzed", buzz lines with the answer typed live and a
+Correct/Incorrect badge, "X correctly answered for 15 points", settings
+changes, pauses, overrides, and each finished question as a collapsed
+card), and a tenths countdown above the players table while someone answers
+or the buzz window runs. A prompt now starts a fresh 10 s (qbreader).
+The controls are qbreader's classic row above the question (Start / Skip /
+Next in one button, Pause, Chat, and Buzz on the right), with the answer
+and chat boxes opening right under it; phones keep the bottom bar, with a
+Chat button in place of Previous. A skipped question doesn't count as
+played, but a neg made before the skip stands (in the table and in the
+negger's own stats), so skipping can't erase one.
+Chat is live, as on qbreader: what someone types shows in the others'
+feeds as they type it (`chat_typing`, sent at most every 100 ms, relayed
+and never stored), and the sent message takes that line's place; closing
+the box without sending, or the tab going away, removes it.
+
+**Why.** Every Next and every verdict went player -> relay -> host tab ->
+relay -> everyone; closing or refreshing the host tab ended the room; and
+the host tab's timers (answer time-out, end of reading) are what Chrome
+throttles in hidden tabs. Measured in three real browsers with 40 ms each
+way, timed on a third player's screen (`../qbtd-soak/rooms_ab_1203.mjs`, 8 rounds each):
+
+| | host tab (old) | room server (new) |
+|---|---|---|
+| Next -> first word | 386 ms | 151 ms |
+| answer -> verdict | 172 ms | 85 ms |
+| words shown past a buzz | 5 of 8 rounds | 0 of 8 |
+
+Next also starts reading with the first word showing (qbreader does; the
+clock's t0 is one step earlier — `Game.clockFor`), which is ~150 ms of the
+Next gain; the rest is the two hops through the host.
+
+**What stays in the reader.** Question picking: whoever presses Next sends
+up to five picks from their own queue, which follows the room's shared
+settings, and the room plays the first not played lately and announces the
+next one; a scope change drops the announced one and players propose a new
+one (`{t:'up'}`). Question text: each reader loads it and reports what the
+server needs (unit count, note-run units, power mark, answerline — `meta`),
+for the announced next question as soon as it's prefetched, so Next starts
+reading at once (players-ready gate, 1.2 s cap).
+
+**No writes, no timers.** The room's state (game, scores, the feed's last
+80 lines, capped at 12 KB) rides on every socket's attachment — not billed,
+survives hibernation (tested: the DO forgets its memory mid-game and picks
+up from the sockets). It's gone when the last player leaves. Deadlines run
+on the server's clock but nothing there wakes it: every client sends
+`{t:'tick'}` when the next deadline passes on its synced clock (and again
+every 400 ms while nothing changes), and the server checks its own clock.
+A pending setTimeout would keep the DO awake (billed duration) for the
+whole question; the only timer left is the buzz window (<= 200 ms).
+Reconnects: a tab's id (`cid`) replaces its old socket and keeps its name.
+
+**Cost on the Free plan** (account-wide, 100k DO requests + 13,000 GB-s a
+day): one request per connection plus incoming messages at 1/20 (buzzes,
+typing at <= ~7/s while answering, chat, ticks); no storage rows.
+
+Tests: `tests/reader_rooms/` runs real reader clients against the real
+`ReaderRoom` class in a fake DO context with no storage (a write would
+throw).

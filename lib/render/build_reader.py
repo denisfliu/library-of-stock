@@ -641,8 +641,8 @@ html[data-layout="mobile"] .sparkcell, html[data-layout="mobile"] table.acc th.s
 .simlist.open {{ display: block; }}
 @media (prefers-reduced-motion: reduce) {{ .timerbar i {{ transition: none !important; }} }}
 /* Multiplayer rooms (reader.js "multiplayer rooms"): the scoreboard strip
-   on the question card, the room popover, and guest mode, where the
-   host's scope/difficulty/speed/sentence pills don't apply. */
+   on the question card, the room popover, the room feed under the question
+   and the countdown above the players table (qbreader's layout). */
 .roombar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.4rem; margin-bottom: 0.6rem;
   font-size: 0.84rem; font-variant-numeric: tabular-nums; }}
 .roombar[hidden] {{ display: none; }}
@@ -656,34 +656,63 @@ html[data-layout="mobile"] .sparkcell, html[data-layout="mobile"] table.acc th.s
 .roombar .rp.out {{ opacity: 0.5; text-decoration: line-through; }}
 .roombar .rp.off {{ border-style: dashed; color: var(--faint); }}
 .roombar .rwarn {{ color: var(--warn); font-size: 0.78rem; }}
+.roombar .rbtimer {{ margin-left: auto; font-size: 1.1rem; font-weight: 600; color: var(--bright); }}
+.roombar .rbtimer small {{ font-size: 0.75em; }}
+/* With the side column showing, its countdown is the one. */
+.wrap:has(#sessrail:not([hidden])) .roombar .rbtimer {{ display: none; }}
+.roomtimer {{ display: none; height: 64px; font-size: 56px; line-height: 64px; font-weight: 600; color: var(--bright);
+  font-variant-numeric: tabular-nums; margin-bottom: 10px; }}
+.roomtimer small {{ font-size: 30px; }}
+body[data-room="on"] .roomtimer {{ display: block; }}
 .rmrow {{ display: flex; gap: 0.4rem; margin-top: 0.6rem; }}
 .rmrow input, #roompanel .setting input {{ flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--border);
   border-radius: 6px; color: var(--text); padding: 0.4rem 0.55rem; font-size: 0.9rem; font-family: var(--sans); }}
 #roompanel .setting input {{ display: block; width: 100%; margin-top: 0.25rem; }}
-#rm-code {{ text-transform: uppercase; letter-spacing: 0.12em; max-width: 7.5rem; text-align: center; }}
+#rm-url {{ font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; overflow-wrap: anywhere; margin-top: -0.2rem; }}
+#rm-url:empty {{ display: none; }}
 .rmrow input:focus, #roompanel .setting input:focus {{ outline: none; border-color: var(--link); }}
 .rmcode {{ letter-spacing: 0.08em; margin-left: 0.35rem; color: var(--bright); }}
 .rmerr:empty {{ display: none; }}
 /* In a room everyone's controls edit the shared settings, except multibuzz
-   (rooms use lockouts) and, for players, drill (it's built from the host's
-   own history). */
-body[data-room="host"] label:has(#multibuzz), body[data-room="host"] #multibuzzrow,
-body[data-room="guest"] label:has(#multibuzz), body[data-room="guest"] #multibuzzrow,
-body[data-room="guest"] label:has(#drill), body[data-room="guest"] #drillrow {{ display: none; }}
-/* Room chat, under the question card. */
-.chatpanel {{ margin-top: 1.2rem; border: 1px solid var(--border); border-radius: 12px; padding: 0.55rem 0.8rem 0.7rem; }}
+   (rooms use lockouts) and drill (it's built from your own history). */
+body[data-room="on"] label:has(#multibuzz), body[data-room="on"] #multibuzzrow,
+body[data-room="on"] label:has(#drill), body[data-room="on"] #drillrow {{ display: none; }}
+/* The room feed, under the question card: the message box, then chat,
+   game events, buzz lines and finished-question cards, newest on top. */
+/* qbreader's room controls: Next/Skip, Pause and Chat on the left, Buzz
+   on the right, above the question; the answer and chat boxes open right
+   under them. Phones keep the bottom bar (with a Chat button). */
+.roomctl {{ display: none; align-items: center; gap: 8px; margin-bottom: 14px; }}
+body[data-room="on"] .roomctl {{ display: flex; }}
+.roomctl .btn {{ min-height: 38px; }}
+.roomctl #rc-next {{ min-width: 84px; }}
+.roomctl #rc-buzz {{ margin-left: auto; min-width: 128px; }}
+.chatrow {{ margin-bottom: 14px; }}
+.chatrow[hidden] {{ display: none; }}
+body[data-room="on"] .answerrow {{ margin: 0 0 14px; }}
+body[data-room="on"] .controls #mainbtn, body[data-room="on"] .controls .quietrow {{ display: none; }}
+body[data-room="on"] .controls {{ margin-top: 10px; }}
+html[data-layout="mobile"] body[data-room="on"] .roomctl {{ display: none; }}
+#m-chat {{ display: none; }}
+body[data-room="on"] #m-chat {{ display: inline-block; }}
+body[data-room="on"] #m-prev {{ display: none; }}
+.chatpanel {{ margin-top: 1.2rem; }}
 .chatpanel[hidden] {{ display: none; }}
-.chatlog {{ max-height: 9.5rem; overflow-y: auto; font-size: 0.86rem; line-height: 1.45; padding: 0.1rem 0 0.35rem; }}
-.chatlog .cl {{ overflow-wrap: anywhere; }}
-.chatlog .cl b {{ font-weight: 600; color: var(--bright); }}
-.chatlog .cl.me b {{ color: var(--link); }}
-.chatlog .cl.sys {{ color: var(--faint); font-size: 0.8rem; }}
-#chatinput {{ width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text);
-  padding: 0.4rem 0.55rem; font-size: 0.9rem; font-family: var(--sans); }}
+.chatlog {{ display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; line-height: 1.45; }}
+.chatlog .fl {{ overflow-wrap: anywhere; }}
+.chatlog .fl b {{ font-weight: 600; color: var(--bright); }}
+.chatlog .fev {{ font-style: italic; color: var(--muted); }}
+.chatlog .fev b {{ color: var(--text); }}
+.chatlog .fchat.me b {{ color: var(--link); }}
+.chatlog .flive {{ color: var(--muted); }}
+.chatlog .qh {{ margin: 3px 0; }}
+#chatinput {{ width: 100%; height: 42px; background: var(--inset); border: 1px solid var(--border); border-radius: 10px; color: var(--text);
+  padding: 0 14px; font-size: 15px; font-family: var(--sans); }}
 #chatinput:focus {{ outline: none; border-color: var(--link); }}
-.chatlog .bline {{ font-size: inherit; margin: 1px 0; }}
+.chatlog .bline {{ font-size: inherit; margin: 0; }}
 .chatlog .bline .bnote {{ font-size: inherit; }}
-.chatlog .bbadge {{ font-size: 10px; }}
+.chatlog .bbadge {{ font-size: 10.5px; }}
+.qhist[hidden] {{ display: none; }}
 /* Previous questions: collapsed cards under the chat, newest first. */
 .qhist {{ margin-top: 1.2rem; display: flex; flex-direction: column; gap: 8px; }}
 .qhist:empty {{ display: none; }}
@@ -763,6 +792,15 @@ html[data-layout="mobile"] .qh-meta {{ display: none; }}
   <main>
     <section id="view-play">
       <div class="qcard" id="qcard">
+        <div class="roomctl" id="roomctl">
+          <button class="btn primary" id="rc-next" data-kbd="N">Start</button>
+          <button class="btn" id="rc-pause" data-kbd="P" disabled>Pause</button>
+          <button class="btn" id="rc-chat" data-kbd="Enter">Chat</button>
+          <button class="btn primary" id="rc-buzz" data-kbd="Space" disabled>Buzz</button>
+        </div>
+        <div class="chatrow" id="chatrow" hidden>
+          <input id="chatinput" type="text" maxlength="300" placeholder="Chat" autocomplete="off" aria-label="Chat">
+        </div>
         <div class="roombar" id="roombar" hidden></div>
         <div class="qmeta">
           <span id="m-cat"></span><span class="diff" id="m-diff"></span>
@@ -805,9 +843,8 @@ html[data-layout="mobile"] .qh-meta {{ display: none; }}
           <div class="chips" id="w-rel" style="margin-top:0.4rem"></div>
         </div>
       </div>
-      <section class="chatpanel" id="chatpanel" hidden aria-label="Room chat">
+      <section class="chatpanel" id="chatpanel" hidden aria-label="Room">
         <div class="chatlog" id="chatlog" aria-live="polite"></div>
-        <input id="chatinput" type="text" maxlength="300" placeholder="Message the room (Enter)" autocomplete="off" aria-label="Message the room">
       </section>
       <section class="qhist" id="qhist" aria-label="Previous questions"></section>
       <div id="qspacer" hidden></div>
@@ -841,6 +878,7 @@ html[data-layout="mobile"] .qh-meta {{ display: none; }}
   </aside>
 
   <aside class="side" id="sessrail" hidden>
+    <div class="roomtimer" id="roomtimer" aria-live="off"></div>
     <div class="scorebox" id="scorebox"></div>
     <div class="sidehead"><h3>This session</h3><button class="linkbtn" id="rail-stats">My stats</button></div>
     <div id="rail-list"></div>
@@ -855,6 +893,7 @@ html[data-layout="mobile"] .qh-meta {{ display: none; }}
     <button class="btn quiet" id="m-pause" disabled>Pause</button>
     <button class="btn quiet" id="m-skip" disabled>Skip</button>
     <button class="btn quiet" id="m-prev" disabled title="Previous question">Previous</button>
+    <button class="btn quiet" id="m-chat">Chat</button>
   </div>
 </div>
 
