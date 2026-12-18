@@ -189,6 +189,7 @@ const sessionHeard = [];
 const settings = { wpm: 600, sent: 0, scoreGiveaway: true, voice: false, drill: false, useDist: true, exactDist: false };
 const filters = { cats: new Set(), subsOff: new Set(), altsOff: new Set(), sections: new Set(), diffs: new Set([7]) };
 const setPick = { slug: null, from: null, to: null };
+const listPick = { name: null, ids: [] };
 let SET_IDX = null;
 const window = { losReaderHook: {}, history: { replaceState() {} }, addEventListener() {} };
 const location = { href: 'https://example.test/reader.html', search: '' };
