@@ -117,6 +117,8 @@ html[data-layout="desktop"] .pop {{
   box-shadow: 0 10px 34px rgba(0,0,0,0.16); padding-bottom: 0;
 }}
 html[data-layout="desktop"] #pop-set {{ width: 390px; }}
+html[data-layout="desktop"] #pop-list {{ width: 390px; }}
+.listin {{ width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }}
 html[data-layout="desktop"] #pop-more {{ width: 360px; }}
 html[data-layout="desktop"] .pop .los-sheet-handle {{ display: none; }}
 html[data-layout="desktop"] .pop .los-sheet-body {{ padding: 0.95rem 1rem 0.6rem; }}
@@ -780,6 +782,7 @@ html[data-layout="mobile"] .qh-meta {{ display: none; }}
   <div class="pills" id="pills">
     <button class="pill" id="pill-scope" aria-haspopup="dialog" aria-controls="catmodal"><span id="pl-scope">All categories</span><span class="c">&#9662;</span></button>
     <button class="pill" id="pill-set" data-pop="set" aria-haspopup="dialog"><span id="pl-set">Any set</span><span class="c">&#9662;</span></button>
+    <button class="pill" id="pill-list" data-pop="list" aria-haspopup="dialog"><span id="pl-list">Any list</span><span class="c">&#9662;</span></button>
     <button class="pill" id="pill-diff" data-pop="diff" aria-haspopup="dialog"><span id="pl-diff">Difficulty</span><span class="c">&#9662;</span></button>
     <button class="pill" id="pill-speed" data-pop="speed" aria-haspopup="dialog"><span id="pl-speed">380 wpm</span><span class="c">&#9662;</span></button>
     <button class="pill" id="pill-sent" data-pop="sent" aria-haspopup="dialog"><span id="pl-sent">Full question</span><span class="c">&#9662;</span></button>
@@ -914,6 +917,16 @@ html[data-layout="mobile"] .qh-meta {{ display: none; }}
 
 <!-- Setting popovers: anchored dropdowns on desktop, bottom sheets on a
      phone. Each holds the reader's existing control panels, unchanged. -->
+<div class="los-sheet pop" id="pop-list" role="dialog" aria-label="Question list">
+  <div class="los-sheet-handle"></div>
+  <div class="los-sheet-body">
+    <div class="panel">
+      <h2>Question list <button class="linkbtn" id="listclear" style="margin-left:auto">No list</button></h2>
+      <textarea class="listin" id="listin" rows="6" spellcheck="false" placeholder="Paste question ids, e.g. a file from cards_to_questions.py" aria-label="Question ids"></textarea>
+      <div class="setfoot"><span id="listfoot"></span><button class="linkbtn" id="listplay">Play this list</button></div>
+    </div>
+  </div>
+</div>
 <div class="los-sheet pop" id="pop-set" role="dialog" aria-label="Set">
   <div class="los-sheet-handle"></div>
   <div class="los-sheet-body">

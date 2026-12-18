@@ -2,7 +2,8 @@
 // the qbreader-style category picker (taxPass / setCat / toggleSub /
 // toggleAlt / pruneOrphanedPicks), group picks narrowing only their own
 // unit (secPass / groupModel), the migration of pre-picker saved scopes,
-// and set mode (rowInScope's set + packet range, setOrder, playedCodes).
+// and set mode (rowInScope's set + packet range, setOrder, playedCodes),
+// and list mode (parseListText, rowInScope's list, listOrder).
 // Executes the REAL functions sliced out of reader.js against a synthetic
 // catalog. Run: node tests/reader_facets/run_tests.js
 'use strict';
@@ -20,6 +21,7 @@ function slice(startMarker, endMarker) {
 
 const code = [
   'let CAT = null;',
+  'let ID2ROW = null;',
   slice('const filters = {', '\n// Subcategories whose'),
   slice('let SUBTYPED_SUBS = null;', '\n// Standard quizbowl'),
   slice('const catName =', '\nfunction chip('),
@@ -36,7 +38,9 @@ const ctx = vm.createContext({
 vm.runInContext(code +
   '\n; globalThis.__api = { filters, setPick, rowInScope, refreshBranchScopes, pruneOrphanedPicks, groupModel,' +
   ' setCat, toggleSub, toggleAlt, catSubs, catAlts, pickerCats, migrateOldScope, distPicks, setOrder, playedCodes,' +
-  ' rowUnit, setIdx: () => SET_IDX, setCAT: c => { CAT = c; } };',
+  ' rowUnit, setIdx: () => SET_IDX, setCAT: c => { CAT = c; },' +
+  ' listPick, listOrder, parseListText, listRows: () => LIST_ROWS,' +
+  ' setID2ROW: m => { ID2ROW = m; } };',
   ctx, { filename: 'reader.js (sliced)' });
 const api = ctx.__api;
 
@@ -257,6 +261,35 @@ const pc = api.playedCodes(
 check('played codes: latest attempt wins, heard counts',
   pc.get('x') === 'P' && pc.get('y') === 'C' && pc.get('z') === 'D' && pc.get('h') === 'H' && pc.size === 4,
   JSON.stringify([...pc]));
+
+/* ---- list mode ---- */
+const hex = i => (i.toString(16)).padStart(24, '0');
+const parsed = api.parseListText('# Studied poetry\n# 3 tossups from 2 cards\n' + hex(1) + '\nnoise ' + hex(2) + ' ' + hex(1) + '\nZZ' + 'f'.repeat(25));
+check('list text: name from the first # line, 24-hex ids once, in order',
+  parsed.name === 'Studied poetry' && parsed.ids.length === 2 && parsed.ids[0] === hex(1) && parsed.ids[1] === hex(2),
+  JSON.stringify(parsed));
+check('list text: no ids means no name', api.parseListText('# Just a title').ids.length === 0
+  && api.parseListText('# Just a title').name === null);
+
+// ids q0.. are the synthetic catalog's; map three of them (one Biology, two
+// Literature) and one id the catalog lacks.
+api.setID2ROW(new Map(T.id.map((id, r) => [id, r])));
+api.setPick.slug = 'b'; api.setPick.from = api.setPick.to = null;
+api.filters.cats.clear(); api.filters.cats.add('Mythology'); api.filters.diffs.clear(); api.filters.diffs.add(9);
+api.listPick.ids = ['q0', 'q900', 'q901', 'missing']; api.listPick.name = 'Mine';
+api.refreshBranchScopes();
+const inList = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));
+check('list mode: exactly the listed tossups, overriding category, difficulty and set',
+  inList.length === 3 && inList.every(r => ['q0', 'q900', 'q901'].includes(T.id[r])), inList.map(r => T.id[r]).join());
+check('list mode: an id the catalog lacks is dropped', api.listRows().size === 3);
+let k = 0; const rnd = () => ((k = (k * 9301 + 49297) % 233280) / 233280);
+const lo = api.listOrder(inList, T, new Set(['q900']), rnd);
+check('list order: unplayed first, played last', lo.fresh === 2 && T.id[lo.queue[2]] === 'q900'
+  && new Set(lo.queue.slice(0, 2).map(r => T.id[r])).size === 2, lo.queue.map(r => T.id[r]).join());
+api.listPick.ids = []; api.listPick.name = null; api.setPick.slug = null;
+api.filters.cats.clear(); api.filters.diffs.clear();
+api.refreshBranchScopes();
+check('no list: the list restriction is gone', api.listRows() === null);
 
 console.log(`${pass}/${pass + fail} reader facet cases pass`);
 process.exit(fail ? 1 : 0);
