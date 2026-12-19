@@ -618,14 +618,20 @@ def upload(manifest: dict, bucket: str, force_all: bool = False,
         gz_path.parent.mkdir(parents=True, exist_ok=True)
         gz_path.write_bytes(gzip.compress(
             (PUBLISH_DIR / rel).read_bytes(), 6, mtime=0))
-        proc = _wrangler(["r2", "object", "put", f"{bucket}/{rel}",
-                          "--file", str(gz_path),
-                          "--content-type", ("application/octet-stream"
-                                             if rel.endswith(".bin")
-                                             else "application/json"),
-                          "--content-encoding", "gzip",
-                          "--cache-control", "public, max-age=300",
-                          "--remote"])
+        # Cloudflare's API answers bursts with 429/502 now and then: retry
+        # a file a few times with backoff before counting it as failed.
+        for attempt in range(4):
+            proc = _wrangler(["r2", "object", "put", f"{bucket}/{rel}",
+                              "--file", str(gz_path),
+                              "--content-type", ("application/octet-stream"
+                                                 if rel.endswith(".bin")
+                                                 else "application/json"),
+                              "--content-encoding", "gzip",
+                              "--cache-control", "public, max-age=300",
+                              "--remote"])
+            if proc.returncode == 0:
+                break
+            time.sleep(5 * 2 ** attempt)
         gz_path.unlink(missing_ok=True)
         if proc.returncode != 0:
             failures.append((rel, proc.stderr.strip()[-300:]))
