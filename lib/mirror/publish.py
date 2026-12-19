@@ -14,6 +14,8 @@ re-uploaded only when its hash differs from the remote manifest's.
                       answerline search
   topics.json         study-guide overlay: our metadata (year, country,
                       coordinates, tags, group, unit, ...) + question refs
+  dbindex/, dbfreq/   search index + frequency lists for the database
+                      pages (lib/mirror/db_index.py), numbered by catalog row
   manifest.json       hashes + counts; clients cache-bust and the uploader
                       diffs against it
 
@@ -42,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from lib.common import CATEGORIES_DIR, MIRROR_DIR, OUTPUT_DIR
 from qbmirror import db as mirror_db
 from qbmirror import query as mirror_query
+from lib.mirror import db_index
 from lib.questions_store import shard_slug
 from lib.sweep.answerline_kb import KBLookup
 from lib.sweep.section_index import SectionIndex
@@ -180,6 +183,10 @@ def stage_catalog_and_answerlines(conn, slug_map: dict[str, str]) -> dict:
     set_meta = {r["name"]: r for r in conn.execute("SELECT * FROM sets")}
     packet_counts = dict(conn.execute(
         "SELECT set_name, COUNT(*) FROM packets GROUP BY set_name"))
+    packet_ids: dict[str, list] = {}
+    for r in conn.execute("SELECT set_name, number, id FROM packets "
+                          "ORDER BY set_name, number"):
+        packet_ids.setdefault(r["set_name"], []).append([r["number"], r["id"]])
     set_index = {name: i for i, name in enumerate(set_names)}
 
     # Overview-section lookup, rebuilt fresh each publish (no stale state):
@@ -247,11 +254,12 @@ def stage_catalog_and_answerlines(conn, slug_map: dict[str, str]) -> dict:
     catalog = {
         "version": 1,
         "sets": [
-            {"slug": slug_map[n], "name": n,
+            {"slug": slug_map[n], "name": n, "id": set_meta[n]["id"],
              "year": set_meta[n]["year"],
              "difficulty": set_meta[n]["difficulty"],
              "standard": bool(set_meta[n]["standard"]),
-             "packets": packet_counts.get(n, 0)}
+             "packets": packet_counts.get(n, 0),
+             "packet_ids": packet_ids.get(n, [])}
             for n in set_names
         ],
     }
@@ -324,7 +332,25 @@ def stage_catalog_and_answerlines(conn, slug_map: dict[str, str]) -> dict:
         changed = _write_if_changed(PUBLISH_DIR / name, _dump(data))
         print(f"{name}: {counts['tossups']} tossups + {counts['bonuses']} "
               f"bonuses ({'changed' if changed else 'unchanged'})")
-    return counts
+    order = {t: catalog[t]["id"] for t in ("tossups", "bonuses")}
+    return counts, order
+
+
+def stage_db(conn, order: dict) -> set[str]:
+    """Search index + frequency lists for the database pages, numbered by
+    the catalog rows just staged. Returns the staged paths."""
+    t0 = time.time()
+    files = db_index.build_index(conn, order["tossups"], order["bonuses"])
+    years = {r["name"]: r["year"] for r in conn.execute(
+        "SELECT name, year FROM sets")}
+    files.update(db_index.build_frequency(conn, order["tossups"],
+                                          order["bonuses"], years))
+    changed = sum(_write_if_changed(PUBLISH_DIR / rel, data)
+                  for rel, data in files.items())
+    size = sum(len(d) for d in files.values())
+    print(f"dbindex/ + dbfreq/: {len(files)} files, {size / 1e6:.0f} MB "
+          f"({changed} changed, {time.time() - t0:.0f}s)")
+    return set(files)
 
 
 def _docs_by_id(conn, catalog, ids: set[str]) -> dict[str, dict]:
@@ -493,13 +519,16 @@ def stage(conn) -> dict:
     catalog = mirror_query.Catalog(conn)
     slug_map = _unique_slugs(mirror_query.set_list(conn=conn))
     stage_sets(conn, catalog, slug_map)
-    counts = stage_catalog_and_answerlines(conn, slug_map)
+    counts, order = stage_catalog_and_answerlines(conn, slug_map)
+    db_files = stage_db(conn, order)
     n_topics = stage_topics()
     n_topic_q = stage_topic_questions(conn, catalog)
     n_unit_q = stage_unit_questions(conn, catalog)
 
     files = {}
-    for path in sorted(PUBLISH_DIR.rglob("*.json")):
+    for path in sorted(p for p in PUBLISH_DIR.rglob("*")
+                       if p.suffix in (".json", ".bin")
+                       and not p.relative_to(PUBLISH_DIR).as_posix().startswith(".")):
         rel = path.relative_to(PUBLISH_DIR).as_posix()
         if rel == "manifest.json":
             continue
@@ -511,6 +540,7 @@ def stage(conn) -> dict:
                    for p in OUTPUT_DIR.glob("*/questions_ref.json")}
                 | {f"unit_questions/{p.parent.name}.json"
                    for p in CATEGORIES_DIR.glob("*/questions.json")}
+                | db_files
                 | {"catalog.json", "answerlines.json", "topics.json"})
     stale = set(files) - expected
     for rel in stale:
@@ -578,7 +608,9 @@ def upload(manifest: dict, bucket: str, force_all: bool = False,
             (PUBLISH_DIR / rel).read_bytes(), 6, mtime=0))
         proc = _wrangler(["r2", "object", "put", f"{bucket}/{rel}",
                           "--file", str(gz_path),
-                          "--content-type", "application/json",
+                          "--content-type", ("application/octet-stream"
+                                             if rel.endswith(".bin")
+                                             else "application/json"),
                           "--content-encoding", "gzip",
                           "--cache-control", "public, max-age=300",
                           "--remote"])

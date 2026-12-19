@@ -94,6 +94,8 @@ would only ever be added for full-text search.
 | `catalog.json` | 1.5 MB | columnar index of all 347k questions: id, set, packet, number, taxonomy enums, difficulty → set browser, filters, random mode |
 | `answerlines.json` | 12 MB | answer text aligned index-for-index with catalog rows → client-side answerline search |
 | `topics.json` | 0.2 MB | our study-guide overlay: per-topic metadata (year, country, coordinates, tags, group, unit, ...) + the question ids backing its pages |
+| `dbindex/` (1,190) | ~105 MB total; a word costs one shard (≤180 KB) | search index for the database pages (`lib/mirror/db_index.py`): word → postings with positions per field, exact-answer keys, power-mark bits; docs are catalog rows, so it's rebuilt with every publish |
+| `dbfreq/{kind}/{slug}.json` (68) | ≤0.7 MB | frequency-list rows per category / subcategory / alternate subcategory, filtered and counted by the page |
 | `manifest.json` | — | hashes, counts, mirror provenance; clients cache-bust with it, the uploader diffs against it (uploaded last, so readers never see a half-updated bucket) |
 
 Publish after every sync/re-seed (`sync` → `publish --upload`). The

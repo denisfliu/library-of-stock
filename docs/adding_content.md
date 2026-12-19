@@ -70,7 +70,10 @@ python lib/embed/embed_corpus.py sentences      # resumable — skips already-em
 python lib/embed/embed_corpus.py bonuses        # resumable
 python lib/embed/build_search_index.py --upload # full rebuild + push to R2
 
-# 7. PUBLISH the reader data plane to R2 (idempotent; ABORTS on dangling refs)
+# 7. PUBLISH the reader data plane to R2 (idempotent; ABORTS on dangling refs).
+#    Also rebuilds the database pages' search index + frequency lists
+#    (dbindex/, dbfreq/) — numbered by catalog row, so most shards change
+#    on every sync and the upload is ~1,200 files.
 python lib/mirror/publish.py --upload
 
 # 8. REBUILD static site + deploy (only if any HTML pages changed)
@@ -161,6 +164,9 @@ a full mirror copy.
 - **crossref.py before relink / infer / build / matcher** — all read
   `topic_index.json` (enforced in build.py and post_batch.py).
 - **relink before infer** — infer excludes already-cross-ref'd targets.
+- **the database pages see new sets only after publish** — their index is
+  staged with the catalog; the pages refuse to mix an index and catalog
+  from different publishes (they ask for a reload).
 - **embed_corpus before build_search_index** — the index only packs vectors
   already in `embeddings.sqlite`.
 - **the set's text must be published before its sweep/overview panels show it**
