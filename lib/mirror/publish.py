@@ -14,6 +14,8 @@ re-uploaded only when its hash differs from the remote manifest's.
                       answerline search
   topics.json         study-guide overlay: our metadata (year, country,
                       coordinates, tags, group, unit, ...) + question refs
+  dbdocs/{slug}/{n}.json  one packet's questions (the database pages'
+                      unit of fetch for result cards)
   dbindex/, dbfreq/   search index + frequency lists for the database
                       pages (lib/mirror/db_index.py), numbered by catalog row
   manifest.json       hashes + counts; clients cache-bust and the uploader
@@ -126,15 +128,25 @@ def _unique_slugs(names: list[str]) -> dict[str, str]:
     return slugs
 
 
-def stage_sets(conn, catalog, slug_map: dict[str, str]) -> int:
-    """One JSON file per set."""
-    written = 0
+def stage_sets(conn, catalog, slug_map: dict[str, str]) -> set[str]:
+    """One JSON file per set, plus one per packet (dbdocs/{slug}/{n}.json:
+    {tossups, bonuses}) so the database pages fetch only the packets a
+    page of results shows. Returns the staged packet-file paths."""
+    written = packets_written = 0
+    packet_files = set()
     for name, slug in slug_map.items():
-        payload = _dump(mirror_query.set_payload(name, conn, catalog=catalog))
+        data = mirror_query.set_payload(name, conn, catalog=catalog)
         written += _write_if_changed(PUBLISH_DIR / "sets" / f"{slug}.json",
-                                     payload)
-    print(f"sets/: {len(slug_map)} files staged ({written} changed)")
-    return written
+                                     _dump(data))
+        for pk in data["packets"]:
+            rel = f"dbdocs/{slug}/{pk['number']}.json"
+            packet_files.add(rel)
+            packets_written += _write_if_changed(
+                PUBLISH_DIR / rel,
+                _dump({"tossups": pk["tossups"], "bonuses": pk["bonuses"]}))
+    print(f"sets/: {len(slug_map)} files staged ({written} changed); "
+          f"dbdocs/: {len(packet_files)} packets ({packets_written} changed)")
+    return packet_files
 
 
 def _notation_bits(texts: list[str]) -> list[int] | None:
@@ -518,7 +530,7 @@ def stage_topics() -> int:
 def stage(conn) -> dict:
     catalog = mirror_query.Catalog(conn)
     slug_map = _unique_slugs(mirror_query.set_list(conn=conn))
-    stage_sets(conn, catalog, slug_map)
+    packet_files = stage_sets(conn, catalog, slug_map)
     counts, order = stage_catalog_and_answerlines(conn, slug_map)
     db_files = stage_db(conn, order)
     n_topics = stage_topics()
@@ -540,7 +552,7 @@ def stage(conn) -> dict:
                    for p in OUTPUT_DIR.glob("*/questions_ref.json")}
                 | {f"unit_questions/{p.parent.name}.json"
                    for p in CATEGORIES_DIR.glob("*/questions.json")}
-                | db_files
+                | db_files | packet_files
                 | {"catalog.json", "answerlines.json", "topics.json"})
     stale = set(files) - expected
     for rel in stale:
