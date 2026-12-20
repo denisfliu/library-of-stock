@@ -154,9 +154,12 @@ html[data-layout="mobile"] .site-nav {{ gap: 0.3rem 0.9rem; }}
 """
 
 
+SEMANTIC_SEARCH_URL = 'https://qbsuite.github.io/qb-semantic-search/app/'
+
+
 def site_nav(root: str, active: str = '', right: str = '') -> str:
     """Shared top bar: Library of Stock · Wiki · Reader · Binaries · Database ·
-    Search, then `right` (page tools such as the guide search box + Random). `root` is
+    Semantic search, then `right` (page tools such as the guide search box + Random). `root` is
     the relative path to the site root ('' at the top level, '../../' on
     output/<slug>/ pages)."""
     def link(key, href, label):
@@ -169,7 +172,7 @@ def site_nav(root: str, active: str = '', right: str = '') -> str:
         + link('reader', f'{root}reader.html', 'Reader')
         + link('binaries', f'{root}binaries.html', 'Binaries')
         + link('db', f'{root}db/', 'Database')
-        + link('search', 'https://qbsuite.github.io/qb-semantic-search/app/', 'Search')
+        + link('search', SEMANTIC_SEARCH_URL, 'Semantic search')
         + '<span class="site-sp"></span>' + right + '</nav>'
     )
 

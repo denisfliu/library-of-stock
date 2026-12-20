@@ -1,9 +1,10 @@
 """build_home.py — Generate index.html, the portal homepage.
 
-The site has three main destinations: the wiki (wiki.html, built by
-lib/build_index.py), the reader (reader.html), and semantic search
-(the qb-semantic-search app at qbsuite.github.io/qb-semantic-search/app/). This page is the
-front door linking them (three icon tiles), plus quick links to authored
+The site's main destinations: the wiki (wiki.html, built by
+lib/build_index.py), the reader (reader.html), binaries (binaries.html), the
+Database (db/, qbreader-style word search over the mirror, built by
+lib/render/build_db.py) and semantic search (the qb-semantic-search app). This
+page is the front door linking them (five icon tiles), plus quick links to authored
 overview pages and sweep sets. Stats are computed from the corpus at build
 time; the reader question count is static (the mirror isn't available in CI).
 
@@ -17,12 +18,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from lib.common import ROOT, CATEGORIES_DIR, SETS_DIR, resolve_analyses
-from lib.render.theme import FONT_STACK, layout_switch_script, theme_vars_css
+from lib.render.theme import (FONT_STACK, SEMANTIC_SEARCH_URL, layout_switch_script,
+                              theme_vars_css)
 from lib.units import UNITS_BY_SLUG
 
-SEARCH_URL = "https://qbsuite.github.io/qb-semantic-search/app/"
-
-# Inline stroke icons for the four tiles (book / headphones / key / magnifier).
+# Inline stroke icons for the five tiles (book / headphones / key / database / magnifier).
 _SVG = ('<svg class="ic" width="30" height="30" viewBox="0 0 24 24" fill="none" '
         'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" '
         'stroke-linejoin="round" aria-hidden="true">{}</svg>')
@@ -33,6 +33,9 @@ ICON_HEADPHONES = _SVG.format('<path d="M4 14v-2a8 8 0 0 1 16 0v2"/>'
                               '<rect x="17" y="14" width="4" height="7" rx="1.5"/>')
 ICON_KEY = _SVG.format('<circle cx="7.5" cy="15.5" r="4.5"/>'
                        '<path d="M10.7 12.3L21 2"/><path d="M17 6l3 3"/><path d="M14.5 8.5l2.5 2.5"/>')
+ICON_DATABASE = _SVG.format('<ellipse cx="12" cy="5" rx="8" ry="3"/>'
+                            '<path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/>'
+                            '<path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>')
 ICON_SEARCH = _SVG.format('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>')
 
 TEMPLATE = """<!DOCTYPE html>
@@ -66,18 +69,18 @@ a:hover { text-decoration: underline; }
 .statline span + span::before { content: ' \\00b7  '; white-space: pre; }
 
 .tiles {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px;
   margin: 40px auto 0; max-width: 800px;
 }
 a.tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; height: 132px; border: 1px solid var(--c-border); border-radius: 14px;
-  color: var(--c-text);
+  color: var(--c-text); text-align: center; padding: 0 8px;
 }
 a.tile:hover { text-decoration: none; background: var(--c-hover); border-color: var(--c-link); }
 a.tile .ic { color: var(--c-muted); }
 a.tile:hover .ic, a.tile:hover .nm { color: var(--c-link); }
-a.tile .nm { font-size: 18px; font-weight: 600; }
+a.tile .nm { font-size: 18px; font-weight: 600; line-height: 1.2; }
 
 .sec-head {
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
@@ -109,6 +112,7 @@ html[data-layout="mobile"] .wrap { padding: 40px 16px 48px; }
 html[data-layout="mobile"] .masthead h1 { font-size: 28px; }
 html[data-layout="mobile"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 28px; }
 html[data-layout="mobile"] a.tile { height: 104px; }
+html[data-layout="mobile"] a.tile:last-child { grid-column: 1 / -1; }
 html[data-layout="mobile"] a.tile .nm { font-size: 16px; }
 html[data-layout="mobile"] .sec-head { margin-top: 44px; }
 html[data-layout="mobile"] .ov-cols { column-width: 150px; column-gap: 16px; }
@@ -127,7 +131,8 @@ html[data-layout="mobile"] .ov-cols > div { padding: 5px 0; }
   <a class="tile" href="wiki.html" title="Study guides for GUIDE_COUNT topics, category overviews, timeline and location views">ICON_BOOK<span class="nm">Wiki</span></a>
   <a class="tile" href="reader.html" title="Get questions read to you, buzz, and learn where you're weak">ICON_HEADPHONES<span class="nm">Reader</span></a>
   <a class="tile" href="binaries.html" title="Phrases that pin down one answer, across the whole corpus">ICON_KEY<span class="nm">Binaries</span></a>
-  <a class="tile" href="SEARCH_URL" title="Find clues by meaning, not keywords, across the whole corpus">ICON_SEARCH<span class="nm">Search</span></a>
+  <a class="tile" href="db/" title="Find questions by their exact words, and browse sets and packets">ICON_DATABASE<span class="nm">Database</span></a>
+  <a class="tile" href="SEARCH_URL" title="Find clues by meaning, not keywords, across the whole corpus">ICON_SEARCH<span class="nm">Semantic search</span></a>
 </nav>
 
 <div class="sec-head">
@@ -234,8 +239,9 @@ def build(analyses=None) -> None:
             .replace("ICON_BOOK", ICON_BOOK)
             .replace("ICON_HEADPHONES", ICON_HEADPHONES)
             .replace("ICON_KEY", ICON_KEY)
+            .replace("ICON_DATABASE", ICON_DATABASE)
             .replace("ICON_SEARCH", ICON_SEARCH)
-            .replace("SEARCH_URL", SEARCH_URL)
+            .replace("SEARCH_URL", SEMANTIC_SEARCH_URL)
             .replace("OVERVIEW_LINKS", "\n  ".join(overview_links))
             .replace("SWEEP_LINKS", "\n  ".join(sweep_links)))
     (ROOT / "index.html").write_text(html, encoding="utf-8")

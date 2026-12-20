@@ -88,6 +88,11 @@ button { cursor: pointer; }
 .btn.primary { background: var(--link); border-color: var(--link); color: var(--bg); font-weight: 600; }
 .qrow { display: flex; gap: .5rem; margin-bottom: .55rem; }
 .qrow .inp { flex: 1; }
+.qwarn { display: flex; align-items: center; gap: .5rem; margin-bottom: .55rem; padding: .45rem .7rem; font-size: 14px;
+  color: var(--text); border: 1px solid color-mix(in srgb, var(--c-warn) 45%%, transparent);
+  background: color-mix(in srgb, var(--c-warn) 10%%, transparent); border-radius: 6px; }
+.qwarn svg { flex: none; color: var(--c-warn); }
+.qwarn b { color: var(--c-warn); }
 .frow { display: grid; gap: .55rem; margin-bottom: .55rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .frow .span2 { grid-column: span 2; display: flex; gap: .5rem; }
 .frow .span2 .inp { flex: 1; }
