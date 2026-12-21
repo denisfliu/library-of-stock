@@ -275,12 +275,20 @@ check('list text: no ids means no name', api.parseListText('# Just a title').ids
 // Literature) and one id the catalog lacks.
 api.setID2ROW(new Map(T.id.map((id, r) => [id, r])));
 api.setPick.slug = 'b'; api.setPick.from = api.setPick.to = null;
-api.filters.cats.clear(); api.filters.cats.add('Mythology'); api.filters.diffs.clear(); api.filters.diffs.add(9);
+api.filters.cats.clear(); api.filters.cats.add('Mythology'); api.filters.diffs.clear();
 api.listPick.ids = ['q0', 'q900', 'q901', 'missing']; api.listPick.name = 'Mine';
 api.refreshBranchScopes();
 const inList = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));
-check('list mode: exactly the listed tossups, overriding category, difficulty and set',
+check('list mode: exactly the listed tossups, overriding category and set',
   inList.length === 3 && inList.every(r => ['q0', 'q900', 'q901'].includes(T.id[r])), inList.map(r => T.id[r]).join());
+// The difficulty filter narrows a list: keep only q900's difficulty.
+const d900 = T.difficulty[T.id.indexOf('q900')];
+api.filters.diffs.add(d900);
+const inListDiff = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));
+check('list mode: the difficulty filter narrows the list',
+  inListDiff.length >= 1 && inListDiff.every(r => T.difficulty[r] === d900 && ['q0', 'q900', 'q901'].includes(T.id[r]))
+  && inListDiff.length === inList.filter(r => T.difficulty[r] === d900).length, inListDiff.map(r => T.id[r]).join());
+api.filters.diffs.clear();
 check('list mode: an id the catalog lacks is dropped', api.listRows().size === 3);
 let k = 0; const rnd = () => ((k = (k * 9301 + 49297) % 233280) / 233280);
 const lo = api.listOrder(inList, T, new Set(['q900']), rnd);
