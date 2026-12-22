@@ -39,7 +39,7 @@ vm.runInContext(code +
   '\n; globalThis.__api = { filters, setPick, rowInScope, refreshBranchScopes, pruneOrphanedPicks, groupModel,' +
   ' setCat, toggleSub, toggleAlt, catSubs, catAlts, pickerCats, migrateOldScope, distPicks, setOrder, playedCodes,' +
   ' rowUnit, setIdx: () => SET_IDX, setCAT: c => { CAT = c; },' +
-  ' listPick, listOrder, parseListText, listRows: () => LIST_ROWS,' +
+  ' listPick, listOrder, parseListText, catName, listRows: () => LIST_ROWS,' +
   ' setID2ROW: m => { ID2ROW = m; } };',
   ctx, { filename: 'reader.js (sliced)' });
 const api = ctx.__api;
@@ -294,6 +294,30 @@ let k = 0; const rnd = () => ((k = (k * 9301 + 49297) % 233280) / 233280);
 const lo = api.listOrder(inList, T, new Set(['q900']), rnd);
 check('list order: unplayed first, played last', lo.fresh === 2 && T.id[lo.queue[2]] === 'q900'
   && new Set(lo.queue.slice(0, 2).map(r => T.id[r])).size === 2, lo.queue.map(r => T.id[r]).join());
+// An "# except" list is the complement: the usual filters, minus the listed tossups.
+const ex = api.parseListText('# Not my myth\n# except\n' + hex(1) + '\n' + hex(2));
+check('list text: "# except" marks a complement list and isn\'t the name',
+  ex.exclude === true && ex.name === 'Not my myth' && ex.ids.length === 2, JSON.stringify(ex));
+check('list text: plain lists aren\'t complements', api.parseListText('# A\n' + hex(1)).exclude === false);
+api.setPick.slug = null; api.filters.cats.clear(); api.filters.diffs.clear();
+api.filters.cats.add(api.catName(T.category[T.id.indexOf('q900')]));
+api.listPick.ids = []; api.refreshBranchScopes();
+const lit = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));   // the scope with no list
+const skip = T.id[lit[0]];
+api.listPick.ids = [skip]; api.listPick.exclude = true;
+api.refreshBranchScopes();
+const rest = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));
+check('except list: the category scope minus the listed tossups',
+  lit.length > 1 && rest.length === lit.length - 1 && !rest.some(r => T.id[r] === skip) && rest.every(r => lit.includes(r)),
+  rest.length + ' vs ' + lit.length);
+// An except list combines with a set: that set minus the listed tossups.
+api.filters.cats.clear(); api.setPick.slug = 'b'; api.listPick.ids = []; api.refreshBranchScopes();
+const setAll = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));
+api.listPick.ids = [T.id[setAll[0]]]; api.listPick.exclude = true; api.refreshBranchScopes();
+const setRest = T.id.map((_, r) => r).filter(r => api.rowInScope(r, 'all'));
+check('except list + set: the set minus the listed tossups',
+  setAll.length > 1 && setRest.length === setAll.length - 1 && setRest.every(r => setAll.includes(r)), setRest.length + ' vs ' + setAll.length);
+api.listPick.exclude = false;
 api.listPick.ids = []; api.listPick.name = null; api.setPick.slug = null;
 api.filters.cats.clear(); api.filters.diffs.clear();
 api.refreshBranchScopes();
